@@ -1,12 +1,13 @@
 # thesis-ideas — Claude Code Plugin
 
-A Claude Code plugin for generating, sharpening, and defending psychology PhD thesis ideas in Korean and English. Five commands:
+A Claude Code plugin for generating, sharpening, defending, and revising psychology PhD thesis ideas in Korean and English. Six commands:
 
 - **`/analysis [focus]`** — scan the current project directory, extract thesis-relevant context (researcher profile, prior ideation history, recurring themes, open threads), and write five structured summary files under `context/`. Read-only on source files. Run this first when you have existing project files (prior brainstorms, drafts, notes, references) so the downstream commands can build on what already exists rather than ignore it.
 - **`/topics <topic>`** — quick breadth-first brainstorm. Two agents, two pauses: a perspective-shifting planner asks 4-6 fresh-angle questions to push you out of your default frame, then the brainstormer produces ≥20 candidate KO/EN one-liners you prune by number. Use this after `/analysis` to triage directions.
 - **`/ideas <topic>`** — full six-agent pipeline with two human-in-the-loop gates. Produces 10-field bilingual proposals (each with a real-world observable phenomenon, a concrete problem situation, and ≥2 grounding psychological theories) plus a per-source reference library. **Every author-year citation in the proposal prose is an inline markdown hyperlink** to its per-source file (e.g. `[Smith (2023)](../references/<slug>/03-smith-2023-...md)`), so the reader can jump from a sentence straight to the source. Use this after `/topics` once you've picked 1-3 directions worth developing.
 - **`/grill-me [path]`** — sharpen an in-progress plan. The `plan-griller` subagent reads any `docs/plan-*.md`, `docs/ideas-*.md`, or `docs/topics-*.md` adversarially, maps the decision tree, and emits 5-12 dependency-ordered questions tagged by category (POPULATION / DESIGN / MEASUREMENT / THEORY / PHENOMENON / PROBLEM / CONFOUND / STATS / ETHICS / NOVELTY / CULTURE / SCOPE / FEASIBILITY). The orchestrator then walks you through the questions **one per turn**, each with a recommendation and concrete alternatives. Resolutions land at `docs/grill-<date>-<slug>.md`. Use this when a plan feels hand-wavy or before committing to fieldwork.
 - **`/defense [path]`** — simulate a hostile PhD defense committee. The `defense-committee` subagent reads any completed thesis proposal (default: most recent `docs/ideas-*.md`) and generates 8-12 difficulty-ordered questions interleaved across four perspectives: **[METHODOLOGIST]**, **[THEORIST]**, **[ETHICIST]**, **[APPLIED CLINICIAN]**. The orchestrator plays the committee, asking one question per turn, scoring each defense as **STRONG / ACCEPTABLE / WEAK / NOT DEFENDED** with a specific one-line reason, then ending with a two-minute closing question and a **verdict** (PASS / PASS WITH MINOR REVISIONS / PASS WITH MAJOR REVISIONS / FAIL). Transcript lands at `docs/defense-<date>-<slug>.md`.
+- **`/revise [path] [target=<float>] [max=<int>] [critiques=<paths>]`** — incorporate external critique into the thesis. `critique-synthesizer` reads every critique source (advisor feedback, `/defense` transcripts, `/grill-me` resolutions, peer review, raw notes) and normalizes them into a single canonical list of actionable items with severity (CRITICAL / SHOULD-FIX / NICE-TO-HAVE) and category. Then a **Ralph loop** runs: `thesis-reviser` applies the items to a **copy** of the thesis (the original is never modified), `revision-scorer` independently scores each item 0-10 and computes a severity-weighted overall score, and the loop iterates until the overall score meets target (default **8.0/10.0**) with every CRITICAL ≥ 7.0 — or max iterations (default **5**) is reached. Each iteration writes `docs/<base>-rev<k>.md`; the transcript lands at `docs/revise-<date>-<slug>.md`. Regressions pause for user input (continue / revert / stop).
 
 ## /analysis — project context snapshot
 
@@ -123,6 +124,32 @@ After the numbered questions, the committee asks a mandatory **two-minute closin
 
 Output: `docs/defense-<date>-<slug>.md` with a question-by-question transcript (verbatim answers + scores + committee reasons), a score summary table, the verdict with 3-5-sentence rationale, and recommended revisions if the verdict was not PASS.
 
+## /revise — incorporate critique via a Ralph loop
+
+Pass a thesis path or leave it empty and the orchestrator picks the most recent `docs/ideas-*-rev*.md`, then `docs/ideas-*.md`, then `docs/thesis-*.md`. Pass critique paths via `critiques=path1,path2` or let the orchestrator search the project automatically — it looks at `docs/defense-*.md`, `docs/grill-*.md`, and root-level `critique*.md`, `critiques/*.md`, `reviews/*.md`, `feedback/*.md`, `review-*.md`, `feedback-*.md`, `advisor-*.md`, `committee-*.md` (plus the same patterns under `docs/`). If no critique files are found, the orchestrator asks you for the paths (or you can paste critique text directly in chat and it'll save it to `docs/critique-<date>-<slug>.md` first).
+
+The flow:
+
+1. **Synthesize.** The `critique-synthesizer` subagent reads every critique source, de-duplicates overlapping items, categorizes by domain (POPULATION / DESIGN / MEASUREMENT / THEORY / HYPOTHESIS / PHENOMENON / PROBLEM / CONFOUND / STATS / ETHICS / NOVELTY / CULTURE / SCOPE / FEASIBILITY / CLARITY / CITATIONS / DISCUSSION / OTHER), assigns severity (CRITICAL / SHOULD-FIX / NICE-TO-HAVE), anchors each item to a specific thesis section, and surfaces any **open ambiguities** where two critique sources contradict each other. You get to confirm, drop items, or resolve ambiguities before the loop starts.
+2. **Ralph loop.** For each iteration `k` (capped at `max=`, default 5):
+   - `thesis-reviser` reads the latest revision (the original on iteration 1, or `docs/<base>-rev<k-1>.md` on iteration 2+) plus the critique items plus the prior scorer's guidance, then produces a full revised thesis + a per-item change log. The orchestrator writes the revised thesis verbatim to `docs/<base>-rev<k>.md`.
+   - `revision-scorer` independently reads the revised file (it does NOT trust the reviser's self-claims) and scores every critique item on a 0-10 rubric (10 = done-when satisfied; 4 = cosmetic; 0 = regression). It computes a **severity-weighted overall score** (CRITICAL ×3, SHOULD-FIX ×2, NICE-TO-HAVE ×1) and returns one of four verdicts:
+     - **DONE** — overall ≥ target AND every CRITICAL ≥ 7.0 AND no item regressed below 4.0.
+     - **CONTINUE** — below target; scorer emits specific guidance for iteration `k+1` naming which items still fail and what's missing.
+     - **REGRESSION** — overall dropped from iteration `k-1`; the orchestrator pauses and asks you to continue / revert to `rev<k-1>.md` / stop.
+     - **HALT-MAX-ITERATIONS** — `k == max` and not yet DONE; loop exits and the transcript surfaces remaining items.
+3. **Transcript.** Once the loop exits (DONE, HALT-MAX-ITERATIONS, regression-stop, or user-stop), `docs/revise-<date>-<slug>.md` records every iteration's per-item score table, the reviser's change log, the scorer's audit highlights, the final per-item score sheet with initial-vs-final delta, items still below target, headline preserved strengths, and a recommended next step.
+
+**Override flags:**
+
+- `target=<float>` — override the target overall score (default 8.0, clamped to [5.0, 10.0]).
+- `max=<int>` — override the iteration cap (default 5, clamped to [1, 10]).
+- `critiques=<path1>,<path2>,...` — skip the search and use exactly these critique files.
+
+**Resume support.** If you pass a `-rev<k>.md` file (or the orchestrator picks one automatically because it was the most recent thesis-like file), the loop resumes from `k+1` rather than starting over from the original. The transcript's `iterations_run` counts only iterations actually run in the current session.
+
+**The original thesis is never modified.** Even if you re-run `/revise` ten times, the original `docs/ideas-...md` (without a `-rev` suffix) stays untouched. Every revision is a new file. Reverting a regression deletes only the regressed iteration's file, not earlier ones.
+
 ## Installation
 
 `/plugin install` requires a marketplace, not a bare plugin directory. This repo ships its own `.claude-plugin/marketplace.json`, so add the directory as a marketplace first, then install:
@@ -215,6 +242,16 @@ The plan-griller emits a dependency-ordered question set; the orchestrator walks
 
 The committee asks 8-12 questions plus a mandatory two-minute closing, one per turn, interleaved across [METHODOLOGIST] / [THEORIST] / [ETHICIST] / [APPLIED]. Each answer is scored **STRONG / ACCEPTABLE / WEAK / NOT DEFENDED** with a specific reason. Use `pass`, `clarify`, `back`, or `stop` as needed. The transcript and verdict land at `docs/defense-<date>-<slug>.md`.
 
+### Then incorporate critique with /revise
+
+```
+/revise
+```
+
+(or with overrides: `/revise docs/ideas-2026-05-04-foo.md target=8.5 max=7 critiques=docs/defense-2026-05-10-foo.md,feedback/advisor-park.md`)
+
+The orchestrator locates the thesis (defaults to the most recent `docs/ideas-*-rev*.md` or `docs/ideas-*.md`), searches for critique documents (or uses your `critiques=` list, or asks if it finds nothing), normalizes them via `critique-synthesizer`, gates for your confirmation, then runs the Ralph loop. Each iteration writes `docs/<base>-rev<k>.md`; the scorer decides when to stop. Final transcript at `docs/revise-<date>-<slug>.md`. The original file is never touched.
+
 ## Output layout in your project
 
 ```
@@ -229,9 +266,13 @@ The committee asks 8-12 questions plus a mandatory two-minute closing, one per t
 │   ├── topics-plan-2026-05-04-adolescent-social-media.md         # /topics perspective-gate questions
 │   ├── topics-2026-05-04-adolescent-social-media.md              # /topics brainstorm output
 │   ├── plan-2026-05-04-adolescent-social-media.md                # /ideas planning artifact
-│   ├── ideas-2026-05-04-adolescent-social-media.md               # /ideas final report
+│   ├── ideas-2026-05-04-adolescent-social-media.md               # /ideas final report (never modified by /revise)
 │   ├── grill-2026-05-04-adolescent-social-media.md               # /grill-me resolutions
-│   └── defense-2026-05-04-adolescent-social-media.md             # /defense transcript + verdict
+│   ├── defense-2026-05-04-adolescent-social-media.md             # /defense transcript + verdict
+│   ├── ideas-2026-05-04-adolescent-social-media-rev1.md          # /revise iteration 1 (a copy, not the original)
+│   ├── ideas-2026-05-04-adolescent-social-media-rev2.md          # /revise iteration 2
+│   ├── ideas-2026-05-04-adolescent-social-media-rev3.md          # /revise iteration 3 (final, if scorer says DONE)
+│   └── revise-2026-05-04-adolescent-social-media.md              # /revise full transcript (iteration history + final score sheet)
 └── references/
     └── 2026-05-04-adolescent-social-media/
         ├── INDEX.md
@@ -241,7 +282,7 @@ The committee asks 8-12 questions plus a mandatory two-minute closing, one per t
         └── ...
 ```
 
-`context/`, `docs/`, and `references/` live in your **current working directory** when you invoke any of the five commands, so each project accumulates its own research library. `/analysis` writes only to `context/` and never touches `docs/` or `references/`. `/topics`, `/grill-me`, and `/defense` write only to `docs/`. The full `/ideas` pipeline writes to both `docs/` and `references/`.
+`context/`, `docs/`, and `references/` live in your **current working directory** when you invoke any of the six commands, so each project accumulates its own research library. `/analysis` writes only to `context/` and never touches `docs/` or `references/`. `/topics`, `/grill-me`, `/defense`, and `/revise` write only to `docs/`. The full `/ideas` pipeline writes to both `docs/` and `references/`. `/revise` additionally **never modifies the original thesis** — every revision iteration is a separate `-rev<k>.md` file in `docs/`.
 
 ## Plugin layout
 
@@ -255,6 +296,7 @@ commands/
   ideas.md                 # /ideas slash command (orchestrator with two gates)
   grill-me.md              # /grill-me slash command (one agent + sequential one-per-turn interview)
   defense.md               # /defense slash command (one agent + sequential one-per-turn defense + verdict)
+  revise.md                # /revise slash command (three-agent Ralph loop: synthesize critiques → revise → score, until target)
 agents/
   context-analyzer.md      # synthesizes scanned project files into five context summaries (used by /analysis)
   topic-planner.md         # asks fresh-perspective questions to push user out of default frame (used by /topics)
@@ -267,6 +309,9 @@ agents/
   translator.md            # KO/EN bilingual translation + final assembly
   plan-griller.md          # adversarial decision-tree mapper, emits dependency-ordered questions (used by /grill-me)
   defense-committee.md     # simulated 4-perspective hostile committee, emits interleaved defense questions (used by /defense)
+  critique-synthesizer.md  # normalizes N critique documents into a canonical actionable item list with severity (used by /revise)
+  thesis-reviser.md        # applies critique items to a thesis copy and emits the full revised thesis + change log (used by /revise)
+  revision-scorer.md       # independently scores the revised thesis 0-10 per item + overall, decides DONE/CONTINUE/REGRESSION/HALT (used by /revise)
 README.md
 ```
 

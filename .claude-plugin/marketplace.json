@@ -8,7 +8,7 @@
     {
       "name": "thesis-ideas",
       "source": "./",
-      "description": "Two psychology thesis ideation commands: /thesis-topics for a quick breadth-first brainstorm — a perspective-shifting planner asks 4-6 fresh-angle questions before the brainstormer produces ≥20 candidate KO/EN one-liners the user prunes by number — and /thesis-ideas for the full six-agent pipeline that produces 10-field bilingual proposals with observable phenomenon, problem situation, and ≥2 grounding theories. Every author-year citation in the final report is an inline markdown hyperlink to its per-source file under references/."
+      "description": "Five psychology thesis ideation commands: /analysis scans the current project directory and writes five structured context files (profile, prior ideation, themes, open threads) under context/; /topics runs a quick breadth-first brainstorm with a perspective-shifting planner that produces ≥20 candidate KO/EN one-liners the user prunes by number; /ideas runs the full six-agent pipeline producing 10-field bilingual proposals with observable phenomenon, problem situation, and ≥2 grounding theories — every author-year citation is an inline markdown hyperlink to its per-source file under references/; /grill-me stress-tests an in-progress plan one question at a time (dependency-ordered, with recommendations) and captures resolutions at docs/grill-*.md; /defense simulates a hostile PhD defense committee across methodologist/theorist/ethicist/applied-clinician perspectives, scoring each answer and delivering a verdict at docs/defense-*.md."
     }
   ]
 }

@@ -17,7 +17,7 @@ This pipeline writes into the user's current working directory (the project root
 ```
 docs/
   plan-<YYYY-MM-DD>-<slug>.md        # planning artifact, written before research
-  thesis-ideas-<YYYY-MM-DD>-<slug>.md # final bilingual report
+  ideas-<YYYY-MM-DD>-<slug>.md       # final bilingual report
 references/
   <YYYY-MM-DD>-<slug>/
     INDEX.md
@@ -166,7 +166,7 @@ Choose how to proceed:
 When the user replies:
 - `continue` → proceed to Step 4.
 - `adjust: ...` → re-invoke `gap-finder` with the adjustment, then re-snapshot via `reference-keeper`, then re-issue GATE 2.
-- `stop` → write a brief `docs/thesis-ideas-<date>-<slug>.md` containing the plan + candidate gaps + reference index (no critic / synthesizer / translator output) and inform the user the run was halted at their request. Then end.
+- `stop` → write a brief `docs/ideas-<date>-<slug>.md` containing the plan + candidate gaps + reference index (no critic / synthesizer / translator output) and inform the user the run was halted at their request. Then end.
 
 ---
 
@@ -206,7 +206,7 @@ Invoke the `translator` subagent with the synthesizer's English proposals. It wi
 
 **Before writing the file**, sanity-check the translator's output: scan for any leftover `#cite:` placeholders. If any remain, look up the cite_key in the CITATION_MAP and rewrite `[display](#cite:cite_key)` → `[display](../references/<slug>/NN-....md)` directly in the text before writing. This is a backstop — the synthesizer should have resolved all of them.
 
-Take the translator's output and write it to `docs/thesis-ideas-<date>-<slug>.md`. Prepend YAML frontmatter:
+Take the translator's output and write it to `docs/ideas-<date>-<slug>.md`. Prepend YAML frontmatter:
 
 ```yaml
 ---

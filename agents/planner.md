@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Runs first in the thesis-ideas pipeline. Reads the user's raw topic, asks 3-5 sharp clarifying questions to deepen the research direction, and drafts a structured research plan that downstream agents will follow.
+description: Runs first in the /ideas pipeline. Reads the user's raw topic, asks 3-5 sharp clarifying questions to deepen the research direction, and drafts a structured research plan that downstream agents will follow.
 tools: Read
 model: sonnet
 ---

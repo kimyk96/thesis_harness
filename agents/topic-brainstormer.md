@@ -1,6 +1,6 @@
 ---
 name: topic-brainstormer
-description: Generates a long, breadth-first list of candidate psychology thesis topic ideas (≥20) as one-line bilingual headlines. No literature search, no full proposals, no theory grounding — this is the cheap-and-fast ideation step that precedes the full /thesis-ideas pipeline.
+description: Generates a long, breadth-first list of candidate psychology thesis topic ideas (≥20) as one-line bilingual headlines. No literature search, no full proposals, no theory grounding — this is the cheap-and-fast ideation step that precedes the full /ideas pipeline.
 tools: Read
 model: sonnet
 ---

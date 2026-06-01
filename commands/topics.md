@@ -1,5 +1,5 @@
 ---
-description: Quick breadth-first brainstorm of ≥20 candidate psychology thesis topic ideas (one-line each, KO/EN). One lightweight planning gate where the topic-planner asks fresh-perspective questions to push you outside your default frame, then the topic-brainstormer produces the numbered list you can prune by dropping numbers. Use this BEFORE /thesis-ideas to triage directions cheaply.
+description: Quick breadth-first brainstorm of ≥20 candidate psychology thesis topic ideas (one-line each, KO/EN). One lightweight planning gate where the topic-planner asks fresh-perspective questions to push you outside your default frame, then the topic-brainstormer produces the numbered list you can prune by dropping numbers. Use this BEFORE /ideas to triage directions cheaply.
 argument-hint: <topic or research interest, e.g. "adolescent social media and identity formation">
 allowed-tools: Task, Write, Read
 ---
@@ -12,10 +12,10 @@ If `$ARGUMENTS` is empty or extremely vague, ask the user one clarifying questio
 
 This command is **not** the full pipeline. There is no gap-finder, no critic, no synthesizer, no translator, no reference-keeper, no mid-pipeline gate. Do **not** invoke any agent other than `topic-planner` and `topic-brainstormer`.
 
-## When to use this vs. /thesis-ideas
+## When to use this vs. /ideas
 
-- `/thesis-topics` (this command) — cheap, fast, breadth-first. Use when the user is still deciding *which direction* to go.
-- `/thesis-ideas` — expensive, deep, with literature search and full proposals. Use after the user has picked 1-3 surviving ideas from this command and wants them developed.
+- `/topics` (this command) — cheap, fast, breadth-first. Use when the user is still deciding *which direction* to go.
+- `/ideas` — expensive, deep, with literature search and full proposals. Use after the user has picked 1-3 surviving ideas from this command and wants them developed.
 
 ## Pipeline
 
@@ -39,7 +39,7 @@ Invoke the `topic-planner` subagent with the user's topic verbatim. It returns a
 Take the planner's output and write it to:
 
 ```
-docs/thesis-topics-plan-<date>-<slug>.md
+docs/topics-plan-<date>-<slug>.md
 ```
 
 Prepend YAML frontmatter:
@@ -63,7 +63,7 @@ Print to chat, in this exact shape (English on top, Korean below):
 # Perspective gate / 관점 확인
 
 I drafted a fresh-perspective question set at:
-`docs/thesis-topics-plan-<date>-<slug>.md`
+`docs/topics-plan-<date>-<slug>.md`
 
 The brainstormer will produce ≥20 ideas regardless of how you answer — your replies just steer it **away from the obvious frame** so the list explores territory you might not have considered yet.
 
@@ -115,7 +115,7 @@ Invoke the `topic-brainstormer` subagent with that combined string. It will retu
 Take that output and write it as-is to:
 
 ```
-docs/thesis-topics-<date>-<slug>.md
+docs/topics-<date>-<slug>.md
 ```
 
 Prepend YAML frontmatter:
@@ -140,7 +140,7 @@ Print to chat, in this exact shape (English on top, Korean below):
 # Topic ideas / 주제 아이디어 (breadth-first)
 
 I drafted **N candidate thesis topic ideas** at:
-`docs/thesis-topics-<date>-<slug>.md`
+`docs/topics-<date>-<slug>.md`
 
 <paste the full numbered list here verbatim from the agent output, including tags — so the user can prune in-chat without opening the file>
 
@@ -153,7 +153,7 @@ Reply with one of:
 - **keep: 3, 7, 11** — I'll mark only those as kept and drop everything else.
 - **all good** — I'll keep all N and stop.
 - **redo: <notes>** — I'll regenerate the list with your steering (e.g. "more Korean-sample ideas, fewer fMRI").
-- **develop: 3, 7** — I'll hand idea 3 and 7 to the full `/thesis-ideas` pipeline (you'll need to run `/thesis-ideas` separately on the next turn — I'll print the suggested invocation).
+- **develop: 3, 7** — I'll hand idea 3 and 7 to the full `/ideas` pipeline (you'll need to run `/ideas` separately on the next turn — I'll print the suggested invocation).
 
 번호로 정리해 주세요. 예: `drop: 2, 5, 9` 또는 `keep: 3, 7, 11` 또는 `all good`.
 전체 재생성: `redo: <메모>`. 특정 아이디어를 본격 파이프라인으로 발전시키려면 `develop: 3, 7`.
@@ -163,7 +163,7 @@ Reply with one of:
 
 ## Step 3 — apply the user's prune (next turn)
 
-When the user replies, edit `docs/thesis-topics-<date>-<slug>.md` to record their decision. Use `Read` to get the current file content, then `Write` to rewrite it with the changes.
+When the user replies, edit `docs/topics-<date>-<slug>.md` to record their decision. Use `Read` to get the current file content, then `Write` to rewrite it with the changes.
 
 ### `drop: <numbers>`
 - For each dropped number, prepend `~~` and append `~~` to the English and Korean headlines (markdown strikethrough), and add a trailing tag `` `dropped` `` on the same line as the existing tags.
@@ -182,7 +182,7 @@ When the user replies, edit `docs/thesis-topics-<date>-<slug>.md` to record thei
 
 ### `redo: <notes>`
 - Re-invoke `topic-brainstormer` with the user's steering notes appended to the original topic + the prior perspective-gate steering (e.g. `<topic> — perspective-gate: <prior steering>; refinement: more Korean-sample ideas, fewer fMRI`).
-- **Overwrite** `docs/thesis-topics-<date>-<slug>.md` with the new list (same frontmatter, but bump a `revision: 2` field, then `revision: 3` on subsequent redos).
+- **Overwrite** `docs/topics-<date>-<slug>.md` with the new list (same frontmatter, but bump a `revision: 2` field, then `revision: 3` on subsequent redos).
 - Re-issue GATE 2's print-and-prune message with the new list.
 
 ### `develop: <numbers>`
@@ -191,10 +191,10 @@ When the user replies, edit `docs/thesis-topics-<date>-<slug>.md` to record thei
 - Print to chat: which ideas the user wants developed (with their headlines) and the suggested next invocation, e.g.:
   ```
   Run the full pipeline on each idea:
-  /thesis-ideas <headline of idea 3>
-  /thesis-ideas <headline of idea 7>
+  /ideas <headline of idea 3>
+  /ideas <headline of idea 7>
   ```
-- Do **not** auto-invoke `/thesis-ideas`. The user must run it themselves so they can confirm the framing.
+- Do **not** auto-invoke `/ideas`. The user must run it themselves so they can confirm the framing.
 
 ## Step 4 — final user message
 
@@ -203,7 +203,7 @@ After applying the prune, print a 2-4 line summary in both languages:
 - The number of survivors / total.
 - The status (pruned / kept-all / pruned-for-development).
 - 2-4 numbered next-step options, last option always "Other". Examples:
-  1. Develop one of the survivors with `/thesis-ideas <headline>`
+  1. Develop one of the survivors with `/ideas <headline>`
   2. Prune further — reply `drop: <more numbers>` or `keep: <subset>`
   3. Regenerate from scratch — reply `redo: <notes>`
   4. Other
@@ -213,9 +213,9 @@ After applying the prune, print a 2-4 line summary in both languages:
 ## Rules
 
 - **No literature search.** Do not invoke `gap-finder`, `critic`, `WebSearch`, or `WebFetch`. This is pure ideation.
-- **No full proposals.** Each idea stays at one line each in English and Korean. If the user wants depth, point them at `/thesis-ideas`.
+- **No full proposals.** Each idea stays at one line each in English and Korean. If the user wants depth, point them at `/ideas`.
 - **Two pauses, no more.** GATE 1 (perspective shift) and GATE 2 (prune). Do not add a third gate. Do not skip GATE 1 unless the user replies `skip planning`.
-- **The planner does not narrow.** Its job is the opposite of `/thesis-ideas` planning: it pushes the user out of their default frame. If you find yourself asking "which age band" you are in the wrong command — that's `/thesis-ideas` planner territory.
+- **The planner does not narrow.** Its job is the opposite of `/ideas` planning: it pushes the user out of their default frame. If you find yourself asking "which age band" you are in the wrong command — that's `/ideas` planner territory.
 - **Stay numbered.** The user prunes by number. If you regenerate via `redo`, renumber from 1 — don't preserve old numbers.
 - **Preserve files across iterations.** Edits to the brainstorm file (drop / keep / develop) are in-place rewrites of the same path. `redo` overwrites with a `revision:` bump. The planning file is never overwritten — `more questions` appends, it does not rewrite.
 - **Keep narration to one short sentence between tool calls.** ("Planner returned 5 questions; writing to docs/." / "Brainstormer returned 24 ideas; writing to docs/." / "Marking 3 dropped.").

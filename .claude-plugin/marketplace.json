@@ -1,0 +1,14 @@
+{
+  "name": "thesis-ideas-harness",
+  "owner": {
+    "name": "local",
+    "email": "kimyk96@gmail.com"
+  },
+  "plugins": [
+    {
+      "name": "thesis-ideas",
+      "source": "./",
+      "description": "Two psychology thesis ideation commands: /thesis-topics for a quick breadth-first brainstorm — a perspective-shifting planner asks 4-6 fresh-angle questions before the brainstormer produces ≥20 candidate KO/EN one-liners the user prunes by number — and /thesis-ideas for the full six-agent pipeline that produces 10-field bilingual proposals with observable phenomenon, problem situation, and ≥2 grounding theories. Every author-year citation in the final report is an inline markdown hyperlink to its per-source file under references/."
+    }
+  ]
+}

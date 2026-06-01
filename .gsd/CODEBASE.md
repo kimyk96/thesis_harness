@@ -1,7 +1,7 @@
 # Codebase Map
 
-Generated: 2026-06-01T08:55:32Z | Files: 20 | Described: 0/20
-<!-- gsd:codebase-meta {"generatedAt":"2026-06-01T08:55:32Z","fingerprint":"aed0196f576a1910d127e1af33a8db888ab6a5e8","fileCount":20,"truncated":false} -->
+Generated: 2026-06-01T10:08:09Z | Files: 24 | Described: 0/24
+<!-- gsd:codebase-meta {"generatedAt":"2026-06-01T10:08:09Z","fingerprint":"4151b07cac41437dd393ac95ce5fcfee2ee87f37","fileCount":24,"truncated":false} -->
 
 ### (root)/
 - `.mcp.json`
@@ -14,12 +14,15 @@ Generated: 2026-06-01T08:55:32Z | Files: 20 | Described: 0/20
 ### agents/
 - `agents/context-analyzer.md`
 - `agents/critic.md`
+- `agents/critique-synthesizer.md`
 - `agents/defense-committee.md`
 - `agents/gap-finder.md`
 - `agents/plan-griller.md`
 - `agents/planner.md`
 - `agents/reference-keeper.md`
+- `agents/revision-scorer.md`
 - `agents/synthesizer.md`
+- `agents/thesis-reviser.md`
 - `agents/topic-brainstormer.md`
 - `agents/topic-planner.md`
 - `agents/translator.md`
@@ -29,4 +32,5 @@ Generated: 2026-06-01T08:55:32Z | Files: 20 | Described: 0/20
 - `commands/defense.md`
 - `commands/grill-me.md`
 - `commands/ideas.md`
+- `commands/revise.md`
 - `commands/topics.md`

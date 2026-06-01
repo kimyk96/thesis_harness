@@ -8,6 +8,25 @@ You are simulating a **psychology PhD thesis defense** for a doctor of psycholog
 
 **$ARGUMENTS**
 
+## Progress tracking
+
+This command follows `progress/PROTOCOL.md`. STATE file: `progress/<date>-<slug>/defense-STATE.md`. Like `/grill-me`, the defense is interview-style and STATE captures every reply individually so `/resume` can pick up at the next un-asked question with prior defenses + scores preserved.
+
+**Phases:**
+- `starting` — before Step 1
+- `resolving-target` — Step 1, finding the thesis
+- `committee-running` — Step 2, defense-committee subagent producing the question set
+- `defense-Q<n>` — Step 3, paused after printing Q<n>, awaiting candidate's defense
+- `defense-Q-final` — Step 4, paused at the two-minute closing
+- `computing-verdict` — Step 5, building the verdict and transcript
+- `done` — final phase, written into `complete` or `stopped-early`
+
+**Gates:** one per question, plus the closing.
+- `GATE Q1`, `GATE Q2`, ..., `GATE Q<N>` — each fires after Q<n> is printed, awaits the candidate's defense (free-form, `pass`, `clarify`, `back`, `stop`).
+- `GATE Q-final` — fires after the closing question, awaits the candidate's 2-minute closing.
+
+`Read` `progress/PROTOCOL.md` once at the start. Every turn is a gate, so §5b and §5c apply on every turn. The committee's full question set AND every score-as-it-was-given gets persisted into STATE so `/resume` can recompute the verdict consistently.
+
 ## Core principle — ONE QUESTION AT A TIME, IN ROLE
 
 This command is **not** the full ideation pipeline. It does **not** invoke planner, gap-finder, critic, synthesizer, translator, or reference-keeper. It invokes one agent (`defense-committee`) once at the start to generate the question set, then **the orchestrator plays the committee** by asking one question per turn, listening to the user's defense, and giving in-character feedback (strong / acceptable / weak) before moving to the next question.
@@ -27,6 +46,8 @@ Step 5  write the defense transcript  (one-shot — orchestrator writes docs/def
 ```
 
 Compute `<date>` as `YYYY-MM-DD`. Compute `<slug>` from the target thesis's existing slug if it has one (read the frontmatter), otherwise derive from the topic or filename. Use the same `<date>-<slug>` everywhere.
+
+**[PROGRESS]** Apply PROTOCOL §5a now — `Read` `progress/PROTOCOL.md`, then check `progress/<date>-<slug>/defense-STATE.md`. `topic:` is `$ARGUMENTS` verbatim. `target_file:` is the resolved thesis path. If STATE already exists with active status, follow the recorded Resume recipe — typically that means re-loading the committee's question set from STATE's `## Notes`, replaying prior defenses + scores from INPUTS.md, and resuming at the next un-asked question. Do NOT re-invoke the committee on resume.
 
 ---
 
@@ -85,11 +106,15 @@ Invoke the `defense-committee` subagent with that payload. It returns a structur
 
 **Do not** print the entire committee output to chat. Hold it in memory. The user is going to defend it one question at a time.
 
+**[PROGRESS]** Apply PROTOCOL §5d — update STATE `phase: defense-Q1` (about to print Q1), and **persist the committee's full output** (including every question's `Strong answer would include` and `Weak answer to avoid` metadata, plus the closing question) into STATE's `## Notes` section as a fenced markdown block. The committee is invoked exactly once, so `/resume` depends on STATE.Notes for Q2..QN and Q-final.
+
 ---
 
 ## Step 3 — the defense loop (one question per turn)
 
 ### Opening turn (this turn)
+
+**[PROGRESS]** Apply PROTOCOL §5b NOW — set STATE `phase: defense-Q1`, `gate: GATE Q1`, `status: awaiting-user`. Rewrite `## Resume recipe` to: "Re-read STATE.md's `## Notes` (committee's full question set + closing), `progress/<date>-<slug>/defense-INPUTS.md` (every prior defense + the score that was assigned to it), and the thesis file at `target_file`. Determine the next un-asked question by counting Reply #N entries that recorded a defense (not just commands like `back` or `clarify`). If no defenses yet, re-print the opening turn (thesis-as-understood + vulnerabilities + Q1) from §Step 3 of `commands/defense.md`. If N defenses exist, print Q<N+1> per the subsequent-turns logic. If all numbered Qs are done, jump to Step 4 (closing). Apply the running answer-scoring rules verbatim." Append a pending Reply #1 slot to INPUTS.md and a "GATE Q1 reached" event to JOURNAL.
 
 Print to chat, in this exact shape (English on top, Korean below):
 
@@ -134,6 +159,10 @@ You can use these commands at any point:
 (no recommendation — this is a defense, the candidate must produce the answer)
 
 답변 / Your defense:
+
+---
+_Progress saved → `progress/<date>-<slug>/defense-STATE.md`. Your defense for Q1 will be captured verbatim to `progress/<date>-<slug>/defense-INPUTS.md` before being scored. Run `/resume` later to pick up at the next un-asked question — all prior defenses + scores are preserved._
+_진행 상황 저장 완료. 답변 및 채점 결과는 자동 기록되며 `/resume` 으로 이어 진행 가능합니다._
 ```
 
 **Stop here.** Wait for the user's reply. Do not print Q2.
@@ -142,6 +171,7 @@ You can use these commands at any point:
 
 On every turn after the opening, do this:
 
+0. **[PROGRESS]** Apply PROTOCOL §5c FIRST — append the verbatim user defense to INPUTS.md as Reply #N. Bump `inputs_count`, set STATE `status: in-progress`, `gate: none`.
 1. **Read the answer.** Compare it against the committee's `Strong answer would include` and `Weak answer to avoid` lines from the committee's question metadata.
 2. **Handle commands first:**
    - `stop` → jump to Step 4 (closing) early if you can, or directly to Step 5 (verdict on what was defended).
@@ -166,7 +196,13 @@ On every turn after the opening, do this:
 ## Q<n> of N — [<PERSPECTIVE>] <next question stem>
 
 답변 / Your defense:
+
+---
+_Progress saved → `progress/<date>-<slug>/defense-STATE.md`. Your defense for Q<n> will be captured to `progress/<date>-<slug>/defense-INPUTS.md`. Run `/resume` later — Q1..Q<n-1> defenses + scores are preserved._
+_진행 상황 저장 완료. `/resume` 으로 이어 진행 가능합니다._
 ```
+
+**[PROGRESS]** Before printing, also amend the just-recorded INPUTS Reply #<n-1> with the score you assigned (STRONG/ACCEPTABLE/WEAK/NOT DEFENDED + the one-line reason). The score is part of the durable record — `/resume` rebuilds the verdict from these scored INPUTS entries. Then apply PROTOCOL §5b — update STATE `phase: defense-Q<n>`, `gate: GATE Q<n>`, `status: awaiting-user`, rewrite Resume recipe, append pending Reply #N slot to INPUTS.md and a "GATE Q<n> reached" event to JOURNAL.
 
 **Stop. Wait for the next reply.** Do not print Q<n+1>.
 
@@ -182,6 +218,8 @@ When you've asked the last numbered question (Q<N> from the committee's set), ad
 
 ## Step 4 — closing question
 
+**[PROGRESS]** Apply PROTOCOL §5b NOW — update STATE `phase: defense-Q-final`, `gate: GATE Q-final`, `status: awaiting-user`, rewrite Resume recipe to "All numbered Qs done. The closing question (Q-final) lives in STATE.Notes. Re-read INPUTS.md to confirm Q-final has not yet been defended. If unanswered, re-print the closing message from §Step 4 of `commands/defense.md`. If answered, proceed to Step 5 (verdict + transcript).", append a pending Reply #N+1 slot to INPUTS.md and a "GATE Q-final reached" event to JOURNAL.
+
 After Q<N> has been answered and scored, print:
 
 ```
@@ -195,6 +233,10 @@ After Q<N> has been answered and scored, print:
 This is the committee's last question. Take a moment. The answer here is what we'll remember when we vote.
 
 답변 / Your closing:
+
+---
+_Progress saved → `progress/<date>-<slug>/defense-STATE.md`. Your closing will be captured to `progress/<date>-<slug>/defense-INPUTS.md` before scoring. Run `/resume` later if you need to pause — the verdict is computed only after the closing is defended._
+_진행 상황 저장 완료. `/resume` 으로 이어 진행 가능합니다._
 ```
 
 **Stop. Wait for the user's reply.**
@@ -204,6 +246,8 @@ When the user answers the closing, score it the same way (STRONG / ACCEPTABLE / 
 ---
 
 ## Step 5 — verdict and transcript
+
+**[PROGRESS]** Apply PROTOCOL §5d — update STATE `phase: computing-verdict`, append a "phase: computing-verdict" event to JOURNAL. Also amend the just-recorded INPUTS Q-final entry with its score before computing the overall verdict.
 
 ### Compute the verdict
 
@@ -295,6 +339,8 @@ Things the committee thought the candidate handled well (even on a FAIL verdict,
 
 ### Final user message
 
+**[PROGRESS]** Apply PROTOCOL §5e NOW — update STATE `status: complete` (or `stopped-early` if user said `stop` before Q-final), `phase: done`, add `docs/defense-<date>-<slug>.md` to `artifacts:` (role `transcript`, status `final`), append `verdict: <verdict>` to STATE's `## Notes`, rewrite Resume recipe to "Run complete — no further action.", append a "COMPLETE" event to JOURNAL with the verdict, move thread to Recently completed.
+
 Print, in both languages:
 
 ```
@@ -348,4 +394,6 @@ Then a numbered next-step list, last option always "Other":
 - **The committee is invoked exactly once.** If the user disagrees with the question set, they can `stop` and re-run — do not re-invoke mid-defense.
 - **Narration between tool calls stays to one short sentence** ("Committee returned 10 questions plus closing; opening defense at Q1." / "Recording score; advancing to Q3." / "Writing transcript and computing verdict.").
 - **Bilingual final message.** English on top, Korean below.
+- **Progress tracking is mandatory at every turn.** Apply PROTOCOL §5a on entry, §5b before every Q<n>/Q-final print, §5c on every user reply (BEFORE scoring), §5e on completion, §5f on stop. The `_Progress saved → ..._` footer is part of every gate print. STATE's `## Notes` section must hold the committee's full output (questions + metadata + closing). Every INPUTS reply entry gets the score appended before the next question is printed, so `/resume` can rebuild the verdict purely from STATE + INPUTS without re-invoking the committee.
+- **`back` and progress:** when the user types `back`, the prior defense was already recorded with a score. To honor `back`, append a new INPUTS entry noting `## Withdrawn (back command)` referring to the prior reply number, then re-print the previous Q. Do not delete the prior entry — INPUTS is append-only.
 - If `Write` fails because the user's CWD is read-only, stop and report — do not silently relocate the file.

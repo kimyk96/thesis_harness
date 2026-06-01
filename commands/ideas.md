@@ -10,6 +10,29 @@ You are orchestrating a six-agent pipeline that produces novel, unexplored psych
 
 If `$ARGUMENTS` is empty or extremely vague, ask the user one clarifying question (their subfield: clinical, cognitive, developmental, social, neuropsychology, etc.) and stop. Otherwise proceed.
 
+## Progress tracking
+
+This command follows `progress/PROTOCOL.md`. STATE file: `progress/<date>-<slug>/ideas-STATE.md`.
+
+**Phases:**
+- `starting` — before Step 1
+- `planning` — Step 1, planner subagent running
+- `awaiting-planning-approval` — paused at GATE 1
+- `gap-finding` — Step 2, gap-finder running
+- `references-gapfinder` — Step 3, reference-keeper snapshot of gap-finder sources
+- `awaiting-checkpoint` — paused at GATE 2
+- `criticizing` — Step 4, critic running
+- `references-critic` — Step 5, reference-keeper snapshot of critic sources
+- `synthesizing` — Step 6, synthesizer running
+- `translating` — Step 7, translator running
+- `done` — final phase, written into `complete` status (or `stopped-early` if user said `stop` at GATE 2)
+
+**Gates:**
+- `GATE 1` (planning approval) — fires after phase `planning`, awaits answers / `proceed with defaults` / `revise: ...`
+- `GATE 2` (mid-pipeline checkpoint) — fires after phase `references-gapfinder`, awaits `continue` / `adjust: ...` / `stop`
+
+`Read` `progress/PROTOCOL.md` once at the start, apply §5a (entry) immediately, then §5b before each gate, §5c on each user reply, §5d on each non-gate phase advance, §5e at completion, §5f on stop/failure.
+
 ## Folder layout
 
 This pipeline writes into the user's current working directory (the project root):
@@ -30,6 +53,8 @@ references/
 Compute the slug at the start: lowercase, hyphenated, ASCII, derived from the topic (e.g. `adolescent-social-media`). Compute the date in `YYYY-MM-DD`. Use the same `<date>-<slug>` everywhere.
 
 Use `Read` to check whether `docs/` and `references/<date>-<slug>/` exist. If they don't, the `Write` tool will create them implicitly when you write the first file inside.
+
+**[PROGRESS]** Apply PROTOCOL §5a now — `Read` `progress/PROTOCOL.md`, then check `progress/<date>-<slug>/ideas-STATE.md`. `topic:` is `$ARGUMENTS` verbatim. `target_file:` is `""`. If STATE already exists with `status: awaiting-user` or `in-progress`, jump to the recorded phase per the Resume recipe rather than restarting from Step 1.
 
 ## Pipeline overview
 
@@ -69,6 +94,8 @@ status: awaiting-user-answers
 
 ## GATE 1 — planning approval
 
+**[PROGRESS]** Apply PROTOCOL §5b NOW — update STATE: `phase: awaiting-planning-approval`, `gate: GATE 1`, `status: awaiting-user`, add `docs/plan-<date>-<slug>.md` to `artifacts:` (role `plan`, status `draft`), rewrite `## Resume recipe` to: "Re-read `docs/plan-<date>-<slug>.md` and `progress/<date>-<slug>/ideas-INPUTS.md`. If a Reply #1 exists in INPUTS, treat it as the planner answers — apply Step 1's reply-handling logic (append `## User answers` section to the plan, set frontmatter `status: approved` / `approved-defaults` / re-run planner on `revise:`). If no Reply #1, re-print the GATE 1 message from §GATE 1 of `commands/ideas.md` verbatim and stop." Append a pending Reply #1 slot to INPUTS.md and a "GATE 1 reached" event to JOURNAL.
+
 Print to the user, in this exact shape (English on top, Korean below):
 
 ```
@@ -90,9 +117,15 @@ If you want to revise the plan first, reply: **revise: <your notes>**.
 문헌 갭 분석을 시작하기 전에, 위 계획안의 질문에 짧게 답해 주세요 (예: Q1: a, Q2: c).
 모델이 알아서 결정해도 좋다면 **proceed with defaults** 라고만 답해 주세요.
 계획을 수정하고 싶다면 **revise: <메모>** 형식으로 답해 주세요.
+
+---
+_Progress saved → `progress/<date>-<slug>/ideas-STATE.md`. Your reply will be captured verbatim to `progress/<date>-<slug>/ideas-INPUTS.md` before any agent acts on it. Run `/resume` later to pick up here, or `/resume list` to see all active threads._
+_진행 상황 저장 완료. 답변은 자동 기록되며 `/resume` 으로 이어 진행할 수 있습니다._
 ```
 
 **Stop here.** Do not invoke any further tools. Wait for the user's reply on the next turn.
+
+**[PROGRESS]** On the next turn (user reply arrives), apply PROTOCOL §5c FIRST — append the verbatim reply to INPUTS.md as Reply #1, bump `inputs_count`, set STATE `status: in-progress`, `gate: none`. Then act on the reply per the branches below.
 
 When the user replies (next turn):
 - If they answered the questions, append a `## User answers` section to `docs/plan-<date>-<slug>.md` recording their answers verbatim, then update frontmatter `status: approved` and continue to Step 2.
@@ -102,6 +135,8 @@ When the user replies (next turn):
 ---
 
 ## Step 2 — gap-finder
+
+**[PROGRESS]** Apply PROTOCOL §5d — update STATE `phase: gap-finding`, append a "phase: gap-finding" event to JOURNAL.
 
 Invoke the `gap-finder` subagent. Pass:
 - The original topic.
@@ -117,6 +152,8 @@ Save the gap-finder's full output to a scratch you can pass to the next agent.
 
 ## Step 3 — reference-keeper (gap-finder snapshot)
 
+**[PROGRESS]** Apply PROTOCOL §5d — update STATE `phase: references-gapfinder`, append a "phase: references-gapfinder" event to JOURNAL.
+
 Invoke the `reference-keeper` subagent. Pass it:
 - `SLUG: <date>-<slug>`
 - `SOURCE_AGENT: gap-finder`
@@ -125,6 +162,8 @@ Invoke the `reference-keeper` subagent. Pass it:
 It will write per-source files to `references/<date>-<slug>/`, create `INDEX.md`, and append to `_null-results.md`. It returns a short snapshot summary **plus a `CITATION_MAP:` block** — capture both for the checkpoint message and for downstream agents. Save the CITATION_MAP to a scratch you can pass to the critic and synthesizer in later steps.
 
 ## GATE 2 — mid-pipeline checkpoint
+
+**[PROGRESS]** Apply PROTOCOL §5b NOW — update STATE: `phase: awaiting-checkpoint`, `gate: GATE 2`, `status: awaiting-user`, add `references/<date>-<slug>/INDEX.md` to `artifacts:` (role `references_index`, status `draft`), append the gap-finder's full output to STATE's `## Notes` section so the resumed agent has the candidate-gap list without re-running gap-finder, rewrite `## Resume recipe` to: "Re-read STATE.md's `## Notes` (contains gap-finder output and CITATION_MAP), `references/<date>-<slug>/INDEX.md`, and `progress/<date>-<slug>/ideas-INPUTS.md`. If Reply #2 exists: act on `continue` → Step 4 (critic), `adjust: ...` → re-invoke gap-finder with the adjustment then re-snapshot then re-issue GATE 2, `stop` → write minimal `docs/ideas-<date>-<slug>.md` per the Step's stop branch then complete. If no Reply #2, re-print the GATE 2 message from §GATE 2 of `commands/ideas.md` verbatim (include the candidate-gap list from `## Notes`) and stop." Append a pending Reply #2 slot to INPUTS.md and a "GATE 2 reached" event to JOURNAL.
 
 Print to the user, in this exact shape:
 
@@ -159,9 +198,15 @@ Choose how to proceed:
 - **continue** — 비평가 → 종합 → 번역 단계까지 진행하여 최종 한영 보고서를 생성합니다.
 - **adjust: <메모>** — 갭 분석을 다시 실행합니다 (예: "갭 4 제외, 한국 청소년 표본 중심으로").
 - **stop** — 현재까지의 계획과 참고문헌만 남기고 종료합니다.
+
+---
+_Progress saved → `progress/<date>-<slug>/ideas-STATE.md`. Your reply will be captured verbatim to `progress/<date>-<slug>/ideas-INPUTS.md` before any agent acts on it. Run `/resume` later to pick up here._
+_진행 상황 저장 완료. 답변은 자동 기록되며 `/resume` 으로 이어 진행할 수 있습니다._
 ```
 
 **Stop here.** Wait for the user's reply on the next turn.
+
+**[PROGRESS]** On the next turn (user reply arrives), apply PROTOCOL §5c FIRST — append the verbatim reply to INPUTS.md as Reply #2, bump `inputs_count`, set STATE `status: in-progress`, `gate: none`. Then act on the reply per the branches below.
 
 When the user replies:
 - `continue` → proceed to Step 4.
@@ -171,6 +216,8 @@ When the user replies:
 ---
 
 ## Step 4 — critic
+
+**[PROGRESS]** Apply PROTOCOL §5d — update STATE `phase: criticizing`, append a "phase: criticizing" event to JOURNAL.
 
 Invoke the `critic` subagent with the gap-finder's full output **plus the CITATION_MAP block** from Step 3 (so the critic knows which `cite_key`s are already taken and can reuse them when citing the same paper). Instruct it to:
 - Run 2-3 targeted novelty re-check searches per gap.
@@ -182,6 +229,8 @@ If the critic prunes everything, loop back to `gap-finder` once with the critic'
 
 ## Step 5 — reference-keeper (critic snapshot)
 
+**[PROGRESS]** Apply PROTOCOL §5d — update STATE `phase: references-critic`, append a "phase: references-critic" event to JOURNAL.
+
 Invoke `reference-keeper` again with:
 - `SLUG: <date>-<slug>`
 - `SOURCE_AGENT: critic`
@@ -190,6 +239,8 @@ Invoke `reference-keeper` again with:
 It will append to the existing `INDEX.md` and `_null-results.md` (it knows not to clobber). Its return value contains an updated **CITATION_MAP** block covering **both** the gap-finder and critic stages — capture that complete map for Step 6.
 
 ## Step 6 — synthesizer
+
+**[PROGRESS]** Apply PROTOCOL §5d — update STATE `phase: synthesizing`, append a "phase: synthesizing" event to JOURNAL.
 
 Invoke the `synthesizer` subagent with:
 - The critic's surviving-gaps list, including the critic's per-gap **observable phenomenon**, **problem situation**, and **theoretical grounding (≥2 theories)** notes (with their `[display](#cite:cite_key)` placeholders intact).
@@ -201,6 +252,8 @@ The synthesizer will produce one **10-field** English proposal per surviving gap
 If the synthesizer returns one or more `## Proposal NOT READY: <gap label>` blocks (because a second theory could not be honestly applied, or the phenomenon/problem situation was too thin), pass those through to the translator as-is — do not silently drop them. The final report should show the user which gaps were structurally rejected and why, so they can decide whether to refine and re-run.
 
 ## Step 7 — translator
+
+**[PROGRESS]** Apply PROTOCOL §5d — update STATE `phase: translating`, append a "phase: translating" event to JOURNAL.
 
 Invoke the `translator` subagent with the synthesizer's English proposals. It will produce the full bilingual KO/EN report. The translator preserves every `[Smith (2023)](../references/<slug>/NN-....md)` link byte-for-byte in the Korean version — do not strip or rewrite them.
 
@@ -237,6 +290,8 @@ For each source file, use the `display` field (from frontmatter or the INDEX.md 
 
 ## Final user message
 
+**[PROGRESS]** Apply PROTOCOL §5e NOW — update STATE `status: complete`, `phase: done`, add `docs/ideas-<date>-<slug>.md` to `artifacts:` (role `report`, status `final`), mark all other artifacts as `final`, rewrite `## Resume recipe` to "Run complete — no further action.", append a "COMPLETE" event to JOURNAL, move the thread from Active to Recently completed in JOURNAL's tables.
+
 After Step 7, print a short closing message in both languages with the three paths (plan, report, references index) and a 3-5 line summary of what was produced. Then offer 2-4 next-step options as a numbered list (last option always "Other").
 
 ---
@@ -248,4 +303,6 @@ After Step 7, print a short closing message in both languages with the three pat
 - All `docs/` and `references/` paths are relative to the user's current working directory.
 - Use the same `<date>-<slug>` for every artifact in a single run.
 - Keep narration between steps to one short sentence ("gap-finder returned 6 candidates; snapshotting references before the checkpoint").
+- **Progress tracking is mandatory at every transition.** Apply PROTOCOL §5a on entry, §5b before each GATE print, §5c on each user reply, §5d on each non-gate phase advance, §5e on completion, §5f on stop/failure. The two `_Progress saved → ..._` footers at GATE 1 and GATE 2 are part of the user contract — do not omit them. The Resume recipe must include the gap-finder output and CITATION_MAP in STATE's `## Notes` section before GATE 2 so the resumed agent does not re-invoke gap-finder.
+- **On `stop` at GATE 2:** still apply §5e but with `status: stopped-early` rather than `complete`. The minimal `docs/ideas-<date>-<slug>.md` (plan + gaps + references) is the final artifact.
 - If `Read`/`Write` fails because the user's CWD is read-only, stop and report — do not silently relocate files.

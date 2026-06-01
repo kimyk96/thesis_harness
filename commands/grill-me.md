@@ -8,6 +8,23 @@ You are orchestrating a **plan-grill interview** for a doctor of psychology. The
 
 **$ARGUMENTS**
 
+## Progress tracking
+
+This command follows `progress/PROTOCOL.md`. STATE file: `progress/<date>-<slug>/grill-me-STATE.md`. Because this is an interview command with N user replies (one per question), STATE captures every reply individually so `/resume` can pick up at the next un-asked question with full prior-answer context.
+
+**Phases:**
+- `starting` — before Step 1
+- `resolving-target` — Step 1, finding the plan file
+- `griller-running` — Step 2, plan-griller subagent producing the question set
+- `interview-Q<n>` — Step 3, paused after printing Q<n>, awaiting user reply
+- `writing-resolution` — Step 4, building the resolution doc
+- `done` — final phase, written into `complete` or `stopped-early` status
+
+**Gates:** one per question.
+- `GATE Q1`, `GATE Q2`, ..., `GATE Q<N>` — each fires after Q<n> is printed, awaits the user's answer (free-form, `a`/`b`/`c`/`open`, `defer`, `skip`, `out of scope`, `stop`, `back`).
+
+`Read` `progress/PROTOCOL.md` once at the start. Because every turn is a gate, you will apply §5b and §5c on every turn. The griller's full question set is captured into STATE's `## Notes` section after Step 2 so the resumed agent can replay the interview without re-invoking the griller.
+
 ## Core principle — ONE QUESTION AT A TIME
 
 This command is **not** the full pipeline. It does **not** invoke gap-finder, critic, synthesizer, translator, or reference-keeper. It invokes one agent (`plan-griller`) once at the start to map the question set, then **the orchestrator runs the interview** by asking one question per turn and waiting for the user's reply. Do not batch questions. Do not move on to Q2 until Q1 is answered.
@@ -24,6 +41,8 @@ Step 4  write the resolution     (one-shot — orchestrator writes docs/grill-<d
 ```
 
 Compute `<date>` as `YYYY-MM-DD`. Compute `<slug>` from the target plan's existing slug if it has one (read the frontmatter), otherwise derive from the topic. Use the same `<date>-<slug>` everywhere.
+
+**[PROGRESS]** Apply PROTOCOL §5a now — `Read` `progress/PROTOCOL.md`, then check `progress/<date>-<slug>/grill-me-STATE.md`. `topic:` is `$ARGUMENTS` verbatim. `target_file:` is the resolved plan path. If STATE already exists with `status: awaiting-user` or `in-progress`, follow the recorded Resume recipe — typically that means re-loading the griller's question set from STATE's `## Notes`, replaying prior answers from INPUTS.md, and resuming at the next un-asked question. Do NOT re-invoke the griller on resume.
 
 ---
 
@@ -85,11 +104,15 @@ Invoke the `plan-griller` subagent with that payload. It returns a structured ma
 
 **Do not** print the entire griller output to chat. The user is going to walk through it one question at a time. Hold it in memory for the interview loop.
 
+**[PROGRESS]** Apply PROTOCOL §5d — update STATE `phase: interview-Q1` (about to print Q1), and **persist the griller's full output** into STATE's `## Notes` section as a fenced markdown block. This is critical: the griller is invoked exactly once, so the resumed agent depends on STATE.Notes to know what Q2..QN are. Without this, `/resume` cannot pick up the interview after the first question.
+
 ---
 
 ## Step 3 — the interview loop (one question per turn)
 
 ### Opening turn (this turn)
+
+**[PROGRESS]** Apply PROTOCOL §5b NOW — set STATE `phase: interview-Q1`, `gate: GATE Q1`, `status: awaiting-user`. Rewrite `## Resume recipe` to: "Re-read STATE.md's `## Notes` (contains the griller's full question set), `progress/<date>-<slug>/grill-me-INPUTS.md` (all prior user answers), and the target plan file. Determine the next un-asked question by counting Reply #N entries. If no replies yet, re-print the opening turn (scope + headline weaknesses + Q1) from §Step 3 of `commands/grill-me.md`. If N replies exist, print Q<N+1> (or jump to Step 4 if N >= the griller's question count). Apply the running answer-handling rules from §Step 3 subsequent-turns logic." Append a pending Reply #1 slot to INPUTS.md and a "GATE Q1 reached" event to JOURNAL.
 
 Print to chat, in this exact shape (English on top, Korean below):
 
@@ -140,6 +163,10 @@ Reply commands you can use at any point:
 - (open) Let the model decide / 모델이 결정
 
 답변 / Your answer:
+
+---
+_Progress saved → `progress/<date>-<slug>/grill-me-STATE.md`. Your answer will be captured verbatim to `progress/<date>-<slug>/grill-me-INPUTS.md` before being recorded against Q1. Run `/resume` later to pick up at the next un-asked question — all prior answers are preserved._
+_진행 상황 저장 완료. 답변은 자동 기록되며 `/resume` 으로 멈춘 질문부터 이어 진행할 수 있습니다._
 ```
 
 **Stop here.** Wait for the user's reply on the next turn. Do not print Q2.
@@ -148,6 +175,7 @@ Reply commands you can use at any point:
 
 On every turn after the opening, do this:
 
+0. **[PROGRESS]** Apply PROTOCOL §5c FIRST — append the verbatim user reply to INPUTS.md as Reply #N (where N is the question number just answered), bump `inputs_count`, set STATE `status: in-progress`, `gate: none`, add a phase-history row.
 1. **Absorb the answer.** Record it in a private running list keyed by Q#. Note whether it was `a/b/c/open`, free-form, `defer`, `skip`, `out of scope`, `back`, or `stop`.
 2. **Handle commands first:**
    - `stop` → jump to Step 4 with what's been resolved so far.
@@ -173,7 +201,13 @@ On every turn after the opening, do this:
 - (open) Let the model decide / 모델이 결정
 
 답변 / Your answer:
+
+---
+_Progress saved → `progress/<date>-<slug>/grill-me-STATE.md`. Your answer for Q<n> will be captured to `progress/<date>-<slug>/grill-me-INPUTS.md`. Run `/resume` to pick up here later — Q1..Q<n-1> answers are preserved._
+_진행 상황 저장 완료. `/resume` 으로 이어 진행 가능합니다._
 ```
+
+**[PROGRESS]** Apply PROTOCOL §5b BEFORE printing this — update STATE `phase: interview-Q<n>`, `gate: GATE Q<n>`, `status: awaiting-user`, rewrite Resume recipe to reflect Q<n> as the next un-asked question, append pending Reply #N slot to INPUTS.md and a "GATE Q<n> reached" event to JOURNAL.
 
 **Stop. Wait for the next reply.** Do not print Q<n+1>.
 
@@ -188,6 +222,8 @@ When you've asked the last useful question (or the user said `stop`), proceed to
 ---
 
 ## Step 4 — write the resolution doc
+
+**[PROGRESS]** Apply PROTOCOL §5d — update STATE `phase: writing-resolution`, append a "phase: writing-resolution" event to JOURNAL.
 
 Build the resolution markdown and write to:
 
@@ -252,6 +288,8 @@ Questions whose answers opened NEW branches the grill did not resolve. The user 
 
 ### Final user message
 
+**[PROGRESS]** Apply PROTOCOL §5e NOW — update STATE `status: complete` (or `stopped-early` if the user said `stop` mid-interview), `phase: done`, add `docs/grill-<date>-<slug>.md` to `artifacts:` (role `resolution`, status `final`), rewrite Resume recipe to "Run complete — no further action.", append "COMPLETE" event to JOURNAL, move thread to Recently completed.
+
 Print, in both languages:
 
 ```
@@ -293,4 +331,6 @@ Then a numbered next-step list, last option always "Other":
 - **Don't add follow-up cascades.** If Q3's answer opens a new branch, add ONE follow-up question. If it opens three, pick the most load-bearing one — note the other two as "open threads" in the resolution doc.
 - **Narration between tool calls stays to one short sentence** ("Griller returned 9 questions; starting interview at Q1." / "Recording answer; advancing to Q4." / "Writing resolution.").
 - **Bilingual final message.** English on top, Korean below — same pattern as the other commands in this plugin.
+- **Progress tracking is mandatory at every turn.** Apply PROTOCOL §5a on entry, §5b before every Q<n> print, §5c on every user reply (BEFORE acting), §5e on completion, §5f on stop. The `_Progress saved → ..._` footer is part of every gate print (including Q1's opening turn and every subsequent Q<n>) — do not omit. STATE's `## Notes` section must hold the griller's full question set so `/resume` can replay the interview without re-invoking the griller.
+- **`back` and progress:** when the user types `back`, the previous reply was already recorded into INPUTS.md. To honor `back`, append a new INPUTS entry noting `## Withdrawn (back command)` referring to the prior reply number, then re-print the previous question. Do not delete the prior INPUTS entry — INPUTS is append-only by protocol.
 - If `Write` fails because the user's CWD is read-only, stop and report — do not silently relocate the file.

@@ -1,6 +1,6 @@
 # thesis-ideas — Claude Code Plugin
 
-A Claude Code plugin for generating, sharpening, defending, and revising psychology PhD thesis ideas in Korean and English. Six commands:
+A Claude Code plugin for generating, sharpening, defending, and revising psychology PhD thesis ideas in Korean and English. Seven commands (six pipeline commands + one resume command):
 
 - **`/analysis [focus]`** — scan the current project directory, extract thesis-relevant context (researcher profile, prior ideation history, recurring themes, open threads), and write five structured summary files under `context/`. Read-only on source files. Run this first when you have existing project files (prior brainstorms, drafts, notes, references) so the downstream commands can build on what already exists rather than ignore it.
 - **`/topics <topic>`** — quick breadth-first brainstorm. Two agents, two pauses: a perspective-shifting planner asks 4-6 fresh-angle questions to push you out of your default frame, then the brainstormer produces ≥20 candidate KO/EN one-liners you prune by number. Use this after `/analysis` to triage directions.
@@ -8,6 +8,7 @@ A Claude Code plugin for generating, sharpening, defending, and revising psychol
 - **`/grill-me [path]`** — sharpen an in-progress plan. The `plan-griller` subagent reads any `docs/plan-*.md`, `docs/ideas-*.md`, or `docs/topics-*.md` adversarially, maps the decision tree, and emits 5-12 dependency-ordered questions tagged by category (POPULATION / DESIGN / MEASUREMENT / THEORY / PHENOMENON / PROBLEM / CONFOUND / STATS / ETHICS / NOVELTY / CULTURE / SCOPE / FEASIBILITY). The orchestrator then walks you through the questions **one per turn**, each with a recommendation and concrete alternatives. Resolutions land at `docs/grill-<date>-<slug>.md`. Use this when a plan feels hand-wavy or before committing to fieldwork.
 - **`/defense [path]`** — simulate a hostile PhD defense committee. The `defense-committee` subagent reads any completed thesis proposal (default: most recent `docs/ideas-*.md`) and generates 8-12 difficulty-ordered questions interleaved across four perspectives: **[METHODOLOGIST]**, **[THEORIST]**, **[ETHICIST]**, **[APPLIED CLINICIAN]**. The orchestrator plays the committee, asking one question per turn, scoring each defense as **STRONG / ACCEPTABLE / WEAK / NOT DEFENDED** with a specific one-line reason, then ending with a two-minute closing question and a **verdict** (PASS / PASS WITH MINOR REVISIONS / PASS WITH MAJOR REVISIONS / FAIL). Transcript lands at `docs/defense-<date>-<slug>.md`.
 - **`/revise [path] [target=<float>] [max=<int>] [critiques=<paths>]`** — incorporate external critique into the thesis. `critique-synthesizer` reads every critique source (advisor feedback, `/defense` transcripts, `/grill-me` resolutions, peer review, raw notes) and normalizes them into a single canonical list of actionable items with severity (CRITICAL / SHOULD-FIX / NICE-TO-HAVE) and category. Then a **Ralph loop** runs: `thesis-reviser` applies the items to a **copy** of the thesis (the original is never modified), `revision-scorer` independently scores each item 0-10 and computes a severity-weighted overall score, and the loop iterates until the overall score meets target (default **8.0/10.0**) with every CRITICAL ≥ 7.0 — or max iterations (default **5**) is reached. Each iteration writes `docs/<base>-rev<k>.md`; the transcript lands at `docs/revise-<date>-<slug>.md`. Regressions pause for user input (continue / revert / stop).
+- **`/resume [<date>-<slug>|list|drop <date>-<slug>]`** — pick up where you (or a previous session) left off. With no args, resumes the most recent paused thread. With `list`, prints a dashboard of every active and recently-completed thread across all six commands. With a specific slug, resumes that thread. With `drop <slug>`, archives without resuming. **Every gate in every command durably captures your reply verbatim to disk before the agent acts on it**, so closing the terminal mid-pipeline (or coming back a week later) is safe. See [Progress tracking](#progress-tracking) below.
 
 ## /analysis — project context snapshot
 
@@ -150,6 +151,63 @@ The flow:
 
 **The original thesis is never modified.** Even if you re-run `/revise` ten times, the original `docs/ideas-...md` (without a `-rev` suffix) stays untouched. Every revision is a new file. Reverting a regression deletes only the regressed iteration's file, not earlier ones.
 
+## Progress tracking
+
+Every command in this plugin durably saves its state to disk at every pause gate, so you can leave a session mid-pipeline and come back any number of days later. The mechanism is a small set of files under `progress/` that all six pipeline commands write to (and `/resume` reads from):
+
+```
+progress/
+  PROTOCOL.md                            # canonical schema (read-only reference)
+  JOURNAL.md                             # central dashboard + append-only event log
+  <date>-<slug>/
+    <command>-STATE.md                   # current phase, gate, artifacts, Resume recipe — one per (slug, command) pair
+    <command>-INPUTS.md                  # append-only verbatim log of every user reply
+    archive/                             # prior runs of the same (slug, command) move here when a fresh run starts
+```
+
+### What gets saved, and when
+
+| When | What is saved | Where |
+|---|---|---|
+| Command entry | Initial STATE (phase, topic, target file, started timestamp), STARTED event | `<command>-STATE.md`, `JOURNAL.md` |
+| Before every gate print | Updated STATE (phase, gate, status=`awaiting-user`, Resume recipe), pending reply slot | `<command>-STATE.md`, `<command>-INPUTS.md`, `JOURNAL.md` |
+| **Every user reply** | The user's reply, **verbatim, byte-for-byte**, with an ISO timestamp and the gate it was answering | `<command>-INPUTS.md` (BEFORE the agent acts on it) |
+| Each non-gate phase advance | Updated STATE phase, event entry | `<command>-STATE.md`, `JOURNAL.md` |
+| Per-iteration of `/revise`'s Ralph loop | Iteration summary (overall, verdict, rev_path, per-item table) | STATE's `## Notes` section |
+| Completion | Final status, artifact paths marked `final`, COMPLETE event | `<command>-STATE.md`, `JOURNAL.md` |
+| Stop / failure | `status: stopped-early` or `failed`, Resume recipe describing what's left | `<command>-STATE.md`, `JOURNAL.md` |
+
+**Verbatim reply capture is the headline.** When you type a perspective answer at `/topics` GATE 1, a defense at `/defense` Q5, an `adjust:` directive at `/ideas` GATE 2, or a regression decision at `/revise`, your reply is appended to `progress/<date>-<slug>/<command>-INPUTS.md` *before* any agent runs on it. If the session crashes between your reply and the agent's response, the reply is not lost — `/resume` will find it and feed it back into the flow on the next run.
+
+Every gate message in every command ends with a one-line footer that reminds you of this:
+
+> _Progress saved → `progress/<date>-<slug>/<command>-STATE.md`. Your reply will be captured verbatim to `progress/<date>-<slug>/<command>-INPUTS.md` before any agent acts on it. Run `/resume` later to pick up here, or `/resume list` to see all active threads._
+
+### How `/resume` works
+
+- `/resume` (no args) — picks the newest active thread (status `awaiting-user` or `in-progress`) from `progress/JOURNAL.md` and follows its Resume recipe. Re-prints the active gate message if you hadn't replied yet, or folds in your most recent reply if you had.
+- `/resume list` — prints the Active and Recently completed tables from `JOURNAL.md`. Read-only.
+- `/resume <date>-<slug>` — resumes that specific thread. If multiple commands have active state on the same slug (e.g. `/ideas` paused at GATE 2 and `/grill-me` mid-interview), prints them and asks you to choose.
+- `/resume <date>-<slug>/<command>` — explicit form. Resumes that specific (slug, command) pair.
+- `/resume drop <date>-<slug>` — marks the thread as `archived` without resuming. Reversible (edit the STATE frontmatter `status:` back to `awaiting-user`).
+
+`/resume` does not re-invoke any sub-agent that the original command already completed. The orchestrator's question set (e.g. plan-griller's questions, defense-committee's questions, critique-synthesizer's normalized items) is persisted into STATE's `## Notes` section after the one-shot agent finishes, so the resumed flow can replay the interview / iteration loop without spending tokens on agents that already ran.
+
+### Interview-style commands (`/grill-me`, `/defense`)
+
+Because these have one user reply per question, **every Q&A pair is preserved**:
+
+- `/grill-me` — STATE.md captures the griller's full question set; INPUTS.md records your answer to each Q with timestamp. Resume picks up at the next un-asked question with all prior answers intact.
+- `/defense` — same shape, plus the score (`STRONG` / `ACCEPTABLE` / `WEAK` / `NOT DEFENDED` + one-line reason) is appended to each INPUTS entry before the next question is printed. The verdict is rebuilt from these durable score entries — `/resume` can pick up at Q5 of an 8-question defense with the first four scores already locked in.
+
+### Ralph loops (`/revise`)
+
+Each iteration's overall score, verdict, rev path, and per-item table are appended to STATE's `## Notes`. `/resume` reads `## Notes`, sets the next iteration to `k+1` where `k` is the last completed iteration, and re-invokes thesis-reviser for iteration `k+1` with the scorer guidance recorded for `k`. The critique-synthesizer's normalized item list is captured once and reused across all iterations — never re-invoked.
+
+### The contract
+
+If `progress/PROTOCOL.md` and the per-command Progress tracking sections agree, you have a working resume guarantee. If you ever see a Resume recipe that references a step or sub-agent that no longer exists, `/resume` will stop and tell you what's wrong rather than silently producing bad work — see `commands/resume.md` §6e.
+
 ## Installation
 
 `/plugin install` requires a marketplace, not a bare plugin directory. This repo ships its own `.claude-plugin/marketplace.json`, so add the directory as a marketplace first, then install:
@@ -262,6 +320,14 @@ The orchestrator locates the thesis (defaults to the most recent `docs/ideas-*-r
 │   ├── prior-ideation.md
 │   ├── themes.md
 │   └── open-threads.md
+├── progress/                                                      # progress tracking (every command writes here)
+│   ├── PROTOCOL.md                                               # canonical schema reference
+│   ├── JOURNAL.md                                                # central dashboard + append-only event log
+│   └── 2026-05-04-adolescent-social-media/                        # one directory per <date>-<slug> thread
+│       ├── ideas-STATE.md                                        # /ideas state (phase, gate, Resume recipe)
+│       ├── ideas-INPUTS.md                                       # verbatim user replies during /ideas
+│       ├── grill-me-STATE.md                                     # /grill-me state on the same slug (independent)
+│       └── grill-me-INPUTS.md
 ├── docs/
 │   ├── topics-plan-2026-05-04-adolescent-social-media.md         # /topics perspective-gate questions
 │   ├── topics-2026-05-04-adolescent-social-media.md              # /topics brainstorm output
@@ -282,7 +348,7 @@ The orchestrator locates the thesis (defaults to the most recent `docs/ideas-*-r
         └── ...
 ```
 
-`context/`, `docs/`, and `references/` live in your **current working directory** when you invoke any of the six commands, so each project accumulates its own research library. `/analysis` writes only to `context/` and never touches `docs/` or `references/`. `/topics`, `/grill-me`, `/defense`, and `/revise` write only to `docs/`. The full `/ideas` pipeline writes to both `docs/` and `references/`. `/revise` additionally **never modifies the original thesis** — every revision iteration is a separate `-rev<k>.md` file in `docs/`.
+`context/`, `docs/`, `references/`, and `progress/` live in your **current working directory** when you invoke any command, so each project accumulates its own research library and its own progress history. `/analysis` writes to `context/` and `progress/`. `/topics`, `/grill-me`, `/defense`, and `/revise` write to `docs/` and `progress/`. The full `/ideas` pipeline writes to `docs/`, `references/`, and `progress/`. `/resume` reads `progress/` and dispatches to the right command. `/revise` additionally **never modifies the original thesis** — every revision iteration is a separate `-rev<k>.md` file in `docs/`.
 
 ## Plugin layout
 
@@ -297,6 +363,9 @@ commands/
   grill-me.md              # /grill-me slash command (one agent + sequential one-per-turn interview)
   defense.md               # /defense slash command (one agent + sequential one-per-turn defense + verdict)
   revise.md                # /revise slash command (three-agent Ralph loop: synthesize critiques → revise → score, until target)
+  resume.md                # /resume slash command (reads progress/ and auto-continues the most recent paused thread)
+progress/
+  PROTOCOL.md              # canonical schema + write protocol; every command reads this on entry
 agents/
   context-analyzer.md      # synthesizes scanned project files into five context summaries (used by /analysis)
   topic-planner.md         # asks fresh-perspective questions to push user out of default frame (used by /topics)

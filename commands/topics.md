@@ -12,6 +12,25 @@ If `$ARGUMENTS` is empty or extremely vague, ask the user one clarifying questio
 
 This command is **not** the full pipeline. There is no gap-finder, no critic, no synthesizer, no translator, no reference-keeper, no mid-pipeline gate. Do **not** invoke any agent other than `topic-planner` and `topic-brainstormer`.
 
+## Progress tracking
+
+This command follows `progress/PROTOCOL.md`. STATE file: `progress/<date>-<slug>/topics-STATE.md`.
+
+**Phases:**
+- `starting` — before Step 1
+- `planning` — Step 1, topic-planner running
+- `awaiting-perspectives` — paused at GATE 1
+- `brainstorming` — Step 2, topic-brainstormer running
+- `awaiting-prune` — paused at GATE 2
+- `pruning` — Step 3, applying user prune
+- `done` — final phase, written into `complete` status (or `stopped-early` if user said `stop`)
+
+**Gates:**
+- `GATE 1` (perspective shift) — fires after phase `planning`, awaits user perspective answers / `all open` / `more questions` / `skip planning`
+- `GATE 2` (prune) — fires after phase `brainstorming`, awaits `drop: ...` / `keep: ...` / `all good` / `redo: ...` / `develop: ...`
+
+`Read` `progress/PROTOCOL.md` once at the start, apply §5a (entry) now, then follow §5b (before each gate print), §5c (on each user reply), §5e (completion).
+
 ## When to use this vs. /ideas
 
 - `/topics` (this command) — cheap, fast, breadth-first. Use when the user is still deciding *which direction* to go.
@@ -29,6 +48,8 @@ Step 3  apply prune         ──►  final list under docs/
 You **must** stop and wait at GATE 1 and GATE 2. Do not run the brainstormer on the same turn as the planner.
 
 Compute `<date>` as `YYYY-MM-DD` and `<slug>` as a lowercase hyphenated ASCII slug derived from the topic. Use the same `<date>-<slug>` everywhere.
+
+**[PROGRESS]** Apply PROTOCOL §5a now — `Read` `progress/PROTOCOL.md`, then create or continue `progress/<date>-<slug>/topics-STATE.md`. `topic:` is `$ARGUMENTS` verbatim. `target_file:` is `""`. If STATE already exists with `status: awaiting-user`, jump to the recorded gate's "next turn" handling instead of starting Step 1 over.
 
 ---
 
@@ -57,6 +78,8 @@ status: awaiting-user-perspectives
 
 ## GATE 1 — perspective shift
 
+**[PROGRESS]** Apply PROTOCOL §5b NOW, before printing — update STATE to `phase: awaiting-perspectives`, `gate: GATE 1`, `status: awaiting-user`, add the planning artifact path to `artifacts:`, rewrite `## Resume recipe` to: "Re-read `docs/topics-plan-<date>-<slug>.md` and `progress/<date>-<slug>/topics-INPUTS.md`. If a Reply #1 exists in INPUTS, treat it as the user's perspective-gate answer and proceed to Step 2 (merge answers + invoke topic-brainstormer). If no reply yet, re-print the GATE 1 message from §GATE 1 of `commands/topics.md` and stop." Append a pending Reply #1 slot to INPUTS.md and a "GATE 1 reached" event to JOURNAL.
+
 Print to chat, in this exact shape (English on top, Korean below):
 
 ```
@@ -81,9 +104,15 @@ Pick whichever feel useful, skip the rest. Examples:
 - `skip planning` — go straight to the brainstorm with no perspective steering
 
 답변 예시: `Q1: b, Q3: open` 또는 `all open` 또는 `skip planning`.
+
+---
+_Progress saved → `progress/<date>-<slug>/topics-STATE.md`. Your reply will be captured verbatim to `progress/<date>-<slug>/topics-INPUTS.md` before any agent acts on it. Run `/resume` later to pick up here, or `/resume list` to see all active threads._
+_진행 상황이 저장되었습니다. 답변은 자동으로 기록되며, 다음 세션에서 `/resume` 명령으로 이어서 진행할 수 있습니다._
 ```
 
 **Stop here.** Do not invoke the brainstormer. Wait for the user's reply on the next turn.
+
+**[PROGRESS]** On the next turn (when the user replies), apply PROTOCOL §5c FIRST — append the verbatim reply to INPUTS.md as Reply #1, bump `inputs_count`, set STATE `status: in-progress`, `gate: none`. Then act on the reply per the conditional branches below.
 
 ### If the user replies `more questions`
 
@@ -134,6 +163,8 @@ If `docs/` does not exist, the `Write` tool will create it implicitly.
 
 ## GATE 2 — prune the list
 
+**[PROGRESS]** Apply PROTOCOL §5b NOW — update STATE to `phase: awaiting-prune`, `gate: GATE 2`, `status: awaiting-user`, add the brainstorm artifact path to `artifacts:` with role `brainstorm` status `draft`, rewrite `## Resume recipe` to: "Re-read `docs/topics-<date>-<slug>.md` and `progress/<date>-<slug>/topics-INPUTS.md`. If a Reply #2 exists in INPUTS, treat it as the user's prune decision and proceed to Step 3 (apply prune). If no Reply #2 yet, re-print the GATE 2 message from §GATE 2 of `commands/topics.md` and stop." Append a pending Reply #2 slot to INPUTS.md and a "GATE 2 reached" event to JOURNAL.
+
 Print to chat, in this exact shape (English on top, Korean below):
 
 ```
@@ -157,9 +188,15 @@ Reply with one of:
 
 번호로 정리해 주세요. 예: `drop: 2, 5, 9` 또는 `keep: 3, 7, 11` 또는 `all good`.
 전체 재생성: `redo: <메모>`. 특정 아이디어를 본격 파이프라인으로 발전시키려면 `develop: 3, 7`.
+
+---
+_Progress saved → `progress/<date>-<slug>/topics-STATE.md`. Your reply will be captured verbatim to `progress/<date>-<slug>/topics-INPUTS.md` before any agent acts on it. Run `/resume` later to pick up here._
+_진행 상황 저장 완료. 답변은 자동 기록되며 `/resume` 으로 이어 진행할 수 있습니다._
 ```
 
 **Stop here.** Do not invoke any further tools. Wait for the user's reply on the next turn.
+
+**[PROGRESS]** On the next turn (when the user replies), apply PROTOCOL §5c FIRST — append the verbatim reply to INPUTS.md as Reply #2, bump `inputs_count`, set STATE `status: in-progress`, `gate: none`. Then act on the reply per Step 3 below.
 
 ## Step 3 — apply the user's prune (next turn)
 
@@ -198,6 +235,8 @@ When the user replies, edit `docs/topics-<date>-<slug>.md` to record their decis
 
 ## Step 4 — final user message
 
+**[PROGRESS]** Apply PROTOCOL §5e NOW — update STATE `status: complete` (or `stopped-early` if the user replied something equivalent to stop), `phase: done`, update the brainstorm artifact entry to `status: final`, rewrite `## Resume recipe` to "Run complete — no further action.", append a "COMPLETE" event to JOURNAL, move the thread from Active to Recently completed in JOURNAL's tables.
+
 After applying the prune, print a 2-4 line summary in both languages:
 - The path to the file.
 - The number of survivors / total.
@@ -219,4 +258,5 @@ After applying the prune, print a 2-4 line summary in both languages:
 - **Stay numbered.** The user prunes by number. If you regenerate via `redo`, renumber from 1 — don't preserve old numbers.
 - **Preserve files across iterations.** Edits to the brainstorm file (drop / keep / develop) are in-place rewrites of the same path. `redo` overwrites with a `revision:` bump. The planning file is never overwritten — `more questions` appends, it does not rewrite.
 - **Keep narration to one short sentence between tool calls.** ("Planner returned 5 questions; writing to docs/." / "Brainstormer returned 24 ideas; writing to docs/." / "Marking 3 dropped.").
+- **Progress tracking is mandatory at every transition.** Apply PROTOCOL §5a on entry, §5b before each GATE print, §5c on each user reply, §5d on each phase advance, §5e on completion, §5f on stop/failure. The two `_Progress saved → ..._` footers at GATE 1 and GATE 2 are part of the user contract — do not omit them.
 - If `Write` fails because the user's CWD is read-only, stop and report — do not silently relocate the file.

@@ -44,7 +44,9 @@ PRIOR_PER_ITEM_SCORES: <list of "C# = score" lines, or "N/A" on iteration 1>
 
 ### 1. Independently verify the change log
 
-For each item C#, do NOT trust the reviser's self-claim. Open the revised thesis at the anchor named in C#, read the relevant section, and ask: **does the revised text actually satisfy the done-when condition?**
+The revised thesis begins (after frontmatter) with a `## Revision changelog (iteration <ITERATION>)` header that the reviser embedded — three subsections (Added / Removed / Changed) summarizing its own claimed edits. **Treat this embedded header the same way you treat REVISER_CHANGE_LOG: as the reviser's self-claim, not as authoritative thesis content.** Do NOT score the changelog header itself (it is metadata for the human reader). Do NOT count its bullets as evidence that a critique item was addressed — instead, look for each claim at the actual anchor in the thesis body below the `---` rule that follows the header. If the embedded header contradicts the standalone REVISER_CHANGE_LOG, prefer REVISER_CHANGE_LOG (it's the structured audit) and note the discrepancy in your verdict rationale.
+
+For each item C#, do NOT trust the reviser's self-claim. Open the revised thesis at the anchor named in C# (skip past the embedded changelog header), read the relevant section, and ask: **does the revised text actually satisfy the done-when condition?**
 
 - If yes → score reflects how well it's satisfied (typically 8-10).
 - If partially → score 4-7 with a specific note on what's missing.

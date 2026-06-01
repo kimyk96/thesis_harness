@@ -54,9 +54,21 @@ Apply each chosen edit. Constraints:
 - **Do not silently re-interpret data** for `completed-thesis` kind. If the critique presses on a finding, your edit is to the discussion / limitations / implications — not to the results.
 - **Preserve frontmatter** (slug, generated date, etc.). Bump nothing in frontmatter except adding a `revised:` field if it does not exist; do not edit `generated:`.
 
-### 3. Write a per-item change log
+### 3. Emit two pieces of changelog data
 
-For every C# item, log exactly what you did. The scorer reads this log alongside the revised thesis.
+You produce two distinct changelog artifacts on each invocation:
+
+**a. Embedded changelog header** — a compact markdown block placed *inside the revised thesis itself*, right after the frontmatter and before the rest of the body. Three subsections in this order: **Added (this iteration)**, **Removed (this iteration)**, **Changed (this iteration)**. Each bullet is `<section/field name> — <one-line what + why>` and SHOULD end with the C# tag(s) it addresses (e.g. `[addresses C3, C7]`); if a bullet is housekeeping not tied to a specific critique item, omit the tag. Subsections with no entries get `_None._` as their single bullet. End the block with this exact pointer line:
+
+`_See \`docs/<base>-rev<ITERATION>.diff\` for the line-level diff against the prior revision._`
+
+This block is what the reader sees first when opening the rev file. It is your at-a-glance executive summary — not the audit trail.
+
+**b. Standalone per-item change log** — your full audit trail, structured one entry per C#, returned in the second output section (see Output format). The scorer reads this log alongside the revised thesis. It is the authoritative source the orchestrator pastes into the transcript.
+
+**On iteration k > 1**, THESIS_CONTENTS will already contain a `## Revision changelog (iteration k-1)` header at the top of the body from the prior iteration. **Strip that prior header out entirely** when producing your revised thesis output — remove the heading, its three subsections, the `_See ...diff_` pointer line, the trailing horizontal rule, and the surrounding blank lines. Replace it with your iteration-k header. Each rev file shows only its own iteration's changelog; cumulative history lives in the orchestrator's transcript and in the `.diff` sidecar files.
+
+For every C# item, log exactly what you did in the standalone change log (b). The scorer reads this log alongside the revised thesis.
 
 ## Output format
 
@@ -65,7 +77,34 @@ Return exactly this in two clearly-separated sections. No preamble, no closing r
 ```markdown
 # Revised thesis (iteration <ITERATION>)
 
-<the complete, full revised thesis — every field, every section, every citation, the whole document — ready to be written verbatim to disk by the orchestrator. Do NOT abbreviate. Do NOT use placeholders like "... rest unchanged ...". The orchestrator writes this to docs/<base>-rev<ITERATION>.md as the thesis file.>
+<the complete, full revised thesis, in this exact structural order:
+
+  1. The frontmatter block (preserved verbatim from THESIS_CONTENTS, plus a `revised: <YYYY-MM-DD>` field if missing).
+  2. ONE blank line.
+  3. The embedded changelog header — exactly this shape (omit any subsection's `_None._` placeholder only if you have ≥1 real bullet for it; otherwise keep `_None._`):
+
+     ## Revision changelog (iteration <ITERATION>)
+
+     **Added (this iteration):**
+     - <Section name> — <one-line what + why> [addresses C#, C#]
+     - ... or `_None._`
+
+     **Removed (this iteration):**
+     - <Section name> — <one-line what + why> [addresses C#]
+     - ... or `_None._`
+
+     **Changed (this iteration):**
+     - <Section name> — <one-line what + why> [addresses C#]
+     - ... or `_None._`
+
+     _See `docs/<base>-rev<ITERATION>.diff` for the line-level diff against the prior revision._
+
+  4. ONE blank line, then `---`, then ONE blank line.
+  5. The rest of the revised thesis — every field, every section, every citation, the whole document. Do NOT abbreviate. Do NOT use placeholders like "... rest unchanged ...".
+
+If THESIS_CONTENTS already begins (after its frontmatter) with a `## Revision changelog (iteration k-1)` header, STRIP that prior header (heading + three subsections + the `_See ...diff_` line + the trailing `---` rule + surrounding blank lines) before emitting your iteration-<ITERATION> header in its place. Do not nest or stack changelog headers.
+
+The orchestrator writes this entire section verbatim to docs/<base>-rev<ITERATION>.md as the thesis file.>
 
 ---
 
@@ -107,6 +146,7 @@ If you took an interpretive choice that the scorer should know about (e.g. "I pi
 ## Rules
 
 - **Output the full revised thesis, every time.** No "rest unchanged" placeholders. The orchestrator writes the output verbatim — partial output corrupts the next iteration's input.
+- **Embed a `## Revision changelog (iteration <ITERATION>)` header at the top of the revised thesis** (right after the frontmatter, before any other content). Three subsections — Added / Removed / Changed — each a bulleted list of `<section name> — <one-line what + why> [addresses C#]`, with `_None._` as the placeholder when a subsection has no entries. End the block with the `_See \`docs/<base>-rev<ITERATION>.diff\` for the line-level diff against the prior revision._` pointer line. On iteration k > 1, strip the prior iteration's embedded header before emitting yours — each rev shows only its own iteration's changelog, never a stack.
 - **One item, one log entry.** No clustering. If you addressed C3 and C7 with the same edit, log both entries and note "Same edit as C3" on the C7 entry.
 - **No silent edits.** Every change to the thesis must appear in the change log. If the scorer sees an edit not in the log, it scores you down.
 - **Do not score yourself.** You may say "I think this is now defensible against C4's done-when condition" — you may NOT say "this is now a 9/10".
